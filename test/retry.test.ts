@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { backoff, retry, RetryError, type RetryInfo } from "../src/index.js";
 
@@ -218,6 +220,35 @@ describe("retry: abort", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  it("aborting while shouldRetry or onRetry is pending rejects right away", async () => {
+    for (const hook of ["shouldRetry", "onRetry"] as const) {
+      const controller = new AbortController();
+      const reason = new Error("cancelled");
+      setTimeout(() => controller.abort(reason), 5);
+      const never = () => new Promise<never>(() => {});
+      const result = retry(() => Promise.reject(new Error("boom")), {
+        signal: controller.signal,
+        [hook]: never,
+      });
+      const giveUp = new Promise((r) => setTimeout(r, 500, "still waiting"));
+      await expect(Promise.race([result, giveUp]), hook).rejects.toBe(reason);
+    }
+  });
+
+  it("rejects with signal.reason when shouldRetry aborts and returns false", async () => {
+    const controller = new AbortController();
+    const reason = new Error("cancelled");
+    await expect(
+      retry(() => Promise.reject(new Error("boom")), {
+        signal: controller.signal,
+        shouldRetry: () => {
+          controller.abort(reason);
+          return false;
+        },
+      }),
+    ).rejects.toBe(reason);
+  });
+
   it("removes its abort listeners after success", async () => {
     const controller = new AbortController();
     const add = vi.spyOn(controller.signal, "addEventListener");
@@ -226,6 +257,24 @@ describe("retry: abort", () => {
       if (attempt < 3) throw new Error("x");
     }, { minDelay: 1, signal: controller.signal });
     expect(remove).toHaveBeenCalledTimes(add.mock.calls.length);
+  });
+
+  it("retries: Infinity doesn't keep every error in memory", async () => {
+    setFlagsFromString("--expose-gc");
+    const gc = runInNewContext("gc") as () => void;
+    let first: WeakRef<Error> | undefined;
+    const collected = await retry(async ({ attempt }) => {
+      if (attempt === 1) {
+        const error = new Error("boom");
+        first = new WeakRef(error);
+        throw error;
+      }
+      if (attempt < 10) throw new Error("boom");
+      await new Promise((r) => setTimeout(r, 5));
+      gc();
+      return first?.deref() === undefined;
+    }, { retries: Infinity, minDelay: 0 });
+    expect(collected).toBe(true);
   });
 
   it("retries: Infinity keeps going until aborted", async () => {

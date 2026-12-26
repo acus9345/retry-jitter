@@ -164,15 +164,16 @@ export async function retry<T>(
       );
     } catch (error) {
       if (signal?.aborted) throw signal.reason;
-      errors.push(error);
+      // Only RetryError reads these, and endless retries never throw it.
+      if (opts.retries !== Infinity) errors.push(error);
 
       if (attempt > opts.retries) throw new RetryError(errors);
-      if (opts.shouldRetry && !(await opts.shouldRetry(error, attempt))) {
+      if (opts.shouldRetry && !(await raceAbort(opts.shouldRetry(error, attempt), signal))) {
         throw error;
       }
 
       const delay = backoff(attempt, opts);
-      if (opts.onRetry) await opts.onRetry({ error, attempt, delay });
+      if (opts.onRetry) await raceAbort(opts.onRetry({ error, attempt, delay }), signal);
       await sleep(delay, signal);
     }
   }
@@ -307,10 +308,12 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw signal.reason;
 }
 
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (!signal) return promise;
+async function raceAbort<T>(value: T | PromiseLike<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return value;
+  const promise = Promise.resolve(value);
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
     signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {

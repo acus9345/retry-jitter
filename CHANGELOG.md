@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Aborting while an async `shouldRetry` or `onRetry` is pending rejects right away with `signal.reason`. `retry` used to wait for the callback, and threw the original error if `shouldRetry` then returned `false`.
+- With `retries: Infinity`, failed attempts' errors are no longer kept in memory for the whole run.
+
 ## [0.1.1] - 2026-10-16
 
 ### Changed
