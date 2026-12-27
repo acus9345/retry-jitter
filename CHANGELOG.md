@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.2] - 2026-12-27
 
 ### Fixed
 
@@ -26,5 +26,6 @@ All notable changes to this project are documented here. This project follows [S
 - Clear `TypeError` / `RangeError` messages for invalid input, including suggestions for option names used by other libraries.
 - ESM and CommonJS builds with TypeScript types.
 
+[0.1.2]: https://github.com/acus9345/retry-jitter/releases/tag/v0.1.2
 [0.1.1]: https://github.com/acus9345/retry-jitter/releases/tag/v0.1.1
 [0.1.0]: https://github.com/acus9345/retry-jitter/releases/tag/v0.1.0
